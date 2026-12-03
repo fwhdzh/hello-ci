@@ -36,6 +36,59 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  notify:
+    if: always() && !cancelled() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Send result to Feishu
+        env:
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        shell: python
+        run: |
+          import json
+          import os
+          from urllib.error import URLError
+          from urllib.request import Request, urlopen
+
+          webhook_url = os.environ["FEISHU_WEBHOOK_URL"]
+          if not webhook_url:
+              print("::warning::FEISHU_WEBHOOK_URL is missing. Feishu notification skipped.")
+              raise SystemExit(0)
+
+          if os.environ["DEPLOY_RESULT"] == "success":
+              status = "部署成功"
+          elif os.environ["BUILD_RESULT"] == "failure":
+              status = "构建失败"
+          else:
+              status = "部署失败"
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          commit = os.environ["GITHUB_SHA"][:7]
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repository}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          lines = [f"{repository} · {status}", f"提交 {commit}", f"Actions {run_url}"]
+          if os.environ["PAGE_URL"]:
+              lines.append(f"网页 {os.environ['PAGE_URL']}")
+
+          payload = {"msg_type": "text", "content": {"text": "\n".join(lines)}}
+          request = Request(webhook_url, json.dumps(payload).encode("utf-8"), {"Content-Type": "application/json"})
+          try:
+              with urlopen(request, timeout=20) as response:
+                  result = json.load(response)
+          except (URLError, TimeoutError, ValueError):
+              raise SystemExit("Feishu notification failed. Check the webhook URL and runner connectivity.") from None
+
+          code = result.get("code", result.get("StatusCode"))
+          if code != 0:
+              raise SystemExit(f"Feishu rejected the notification (code {code}). Check the bot security settings.")
+          print("Feishu accepted the notification.")

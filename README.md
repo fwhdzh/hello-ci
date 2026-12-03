@@ -32,6 +32,8 @@ git push -u origin main
 1. 在仓库的 **Settings → Pages** 中，将 **Source** 设为 **GitHub Actions**。如果第一次推送已经触发部署并失败，在 **Actions** 中重跑失败的任务。
 2. 在 **Actions** 查看编译、测试和产物上传。默认分支的推送通过构建后，`deploy` 会发布网页。打开部署任务给出的页面链接。
 
+要接收飞书通知，在 **Settings → Secrets and variables → Actions** 下创建仓库 Secret `FEISHU_WEBHOOK_URL`，值为群机器人的 Webhook 地址。默认分支每次推送后，`notify` 会发送部署结果或构建失败消息，并附上 Actions 链接。机器人使用关键词校验时，可以设置为 `hello-ci`，消息会带上仓库名。
+
 ### GitLab CI/CD
 
 1. 在 **Build → Pipelines** 打开本次流水线。项目需要有可用的 Runner，并且 GitLab 实例需要启用 Pages。
