@@ -1,0 +1,33 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH'
+
+stages:
+  - build
+  - deploy
+
+default:
+  image: eclipse-temurin:21-jdk
+
+build:
+  stage: build
+  script:
+    - javac -d build src/HelloCi.java test/HelloCiTest.java
+    - java -cp build HelloCiTest
+    - java -cp build HelloCi
+  artifacts:
+    paths:
+      - public/
+
+deploy-pages:
+  stage: deploy
+  needs: [build]
+  script:
+    - test -f public/index.html
+  pages: true
+  resource_group: pages
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
